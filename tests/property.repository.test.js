@@ -226,12 +226,22 @@ test('property.repository countPropertiesByOwnerId filtra por dueño y estado op
 test('property.repository findPropertiesByOwnerId pagina de la más reciente a la más antigua', async (t) => {
   const { repository, sqlAt, paramsAt } = loadWithMockedDatabase(t, REPO, { rows: [PROPERTY_ROW] }, { rows: [] });
 
-  assert.deepEqual(await repository.findPropertiesByOwnerId('42'), [PROPERTY]);
+  assert.deepEqual(await repository.findPropertiesByOwnerId('42'), [{ ...PROPERTY, primaryPhotoUrl: null }]);
   assert.match(sqlAt(0), /ORDER BY created_at DESC, id DESC LIMIT \$3 OFFSET \$4$/);
+  assert.match(sqlAt(0), /ORDER BY ph\.is_primary DESC, ph\.sort_order ASC, ph\.id ASC LIMIT 1\) AS primary_photo_url/);
   assert.deepEqual(paramsAt(0), ['42', null, 20, 0]);
 
   assert.deepEqual(await repository.findPropertiesByOwnerId('42', { status: 'inactive', limit: 5, offset: 10 }), []);
   assert.deepEqual(paramsAt(1), ['42', 'inactive', 5, 10]);
+});
+
+test('property.repository findPropertiesByOwnerId devuelve la foto principal', async (t) => {
+  const { repository } = loadWithMockedDatabase(t, REPO, {
+    rows: [{ ...PROPERTY_ROW, primary_photo_url: '/uploads/properties/foto.jpg' }],
+  });
+
+  const [property] = await repository.findPropertiesByOwnerId('42');
+  assert.equal(property.primaryPhotoUrl, '/uploads/properties/foto.jpg');
 });
 
 test('property.repository updateProperty solo cambia campos editables del dueño', async (t) => {

@@ -125,10 +125,25 @@ async function getFavoritesByUser(userId) {
             p.publication_price,
             p.status,
             p.deleted_at,
-            pt.name AS property_type_name
+            p.property_type_id,
+            pt.name AS property_type_name,
+            pl.municipality,
+            pl.state,
+            pl.country,
+            photo.id AS primary_photo_id,
+            photo.image_url AS primary_photo_url
      FROM favorites f
      INNER JOIN properties p ON p.id = f.property_id
      LEFT JOIN property_types pt ON pt.id = p.property_type_id
+     LEFT JOIN property_locations pl ON pl.property_id = p.id
+     -- Foto principal (o la primera) para la tarjeta de "Mis favoritos".
+     LEFT JOIN LATERAL (
+       SELECT ph.id, ph.image_url
+       FROM property_photos ph
+       WHERE ph.property_id = p.id
+       ORDER BY ph.is_primary DESC, ph.sort_order ASC, ph.id ASC
+       LIMIT 1
+     ) photo ON TRUE
      WHERE f.user_id = $1
        AND p.status = 'active'        -- NUEVA: solo propiedades activas
        AND p.deleted_at IS NULL       -- Ya estaba, se mantiene
@@ -148,6 +163,12 @@ async function getFavoritesByUser(userId) {
     title: row.title,
     publicationPrice: row.publication_price,  // ya es número o null por la BD
     propertyType: { id: Number(row.property_type_id), name: row.property_type_name },
+    location: row.municipality
+      ? { municipality: row.municipality, state: row.state, country: row.country }
+      : null,
+    primaryPhoto: row.primary_photo_url
+      ? { id: String(row.primary_photo_id), imageUrl: row.primary_photo_url }
+      : null,
   }));
 }
 
@@ -181,4 +202,4 @@ module.exports = {
   getFavoriteByUserAndProperty,
   getFavoritesByUser,
   removeFavorite,
-};
+};
