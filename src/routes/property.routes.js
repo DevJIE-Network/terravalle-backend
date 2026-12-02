@@ -12,6 +12,7 @@ const {
 
 const {
   getPublicProperty,
+  getOwnPropertyPreview,
 } = require('../controllers/property-detail.controller');
 
 const {
@@ -53,7 +54,7 @@ const {
 } = require('../middleware/auth.middleware');
 
 const {
-  uploadPropertyPhotos,
+  receivePropertyPhotos,
 } = require('../middleware/property-photo.middleware');
 
 const router = express.Router();
@@ -92,6 +93,16 @@ router.get(
   '/mine/:id',
   requireAuth,
   getMyProperty,
+);
+
+/**
+ * Vista previa de una propiedad propia, tal como la verían los compradores
+ * (también para borradores, inactivas o retiradas).
+ */
+router.get(
+  '/mine/:id/preview',
+  requireAuth,
+  getOwnPropertyPreview,
 );
 
 /**
@@ -163,10 +174,7 @@ router.delete(
 router.post(
   '/:propertyId/photos',
   requireAuth,
-  uploadPropertyPhotos.array(
-    'photos',
-    10,
-  ),
+  receivePropertyPhotos,
   uploadPhotos,
 );
 
@@ -276,4 +284,4 @@ router.get(
   listEstimations,
 );
 
-module.exports = router;
+module.exports = router;
