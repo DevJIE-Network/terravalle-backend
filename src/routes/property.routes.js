@@ -54,7 +54,7 @@ const {
 } = require('../middleware/auth.middleware');
 
 const {
-  uploadPropertyPhotos,
+  receivePropertyPhotos,
 } = require('../middleware/property-photo.middleware');
 
 const router = express.Router();
@@ -174,10 +174,7 @@ router.delete(
 router.post(
   '/:propertyId/photos',
   requireAuth,
-  uploadPropertyPhotos.array(
-    'photos',
-    10,
-  ),
+  receivePropertyPhotos,
   uploadPhotos,
 );
 

@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { descriptionError, priceError, titleError } = require('./property.schema');
 
 /**
  * HU-008: administración de las propiedades del vendedor.
@@ -39,8 +40,6 @@ function toNumber(value) {
   return Number.NaN;
 }
 
-const hasMoreThanTwoDecimals = (n) => Math.abs(n * 100 - Math.round(n * 100)) > 1e-6;
-
 const unknownField = z.unknown().optional();
 
 // ------------------------------------------------------------ Edición
@@ -56,14 +55,8 @@ function validateUpdate(data, ctx) {
   }
 
   if (data.title !== undefined) {
-    const title = typeof data.title === 'string' ? data.title.trim() : null;
-    if (title === null) {
-      add('title', 'El título debe ser texto.');
-    } else if (title.length < LIMITS.titleMin) {
-      add('title', `El título debe tener al menos ${LIMITS.titleMin} caracteres.`);
-    } else if (title.length > LIMITS.titleMax) {
-      add('title', `El título no puede superar los ${LIMITS.titleMax} caracteres.`);
-    }
+    const message = titleError(data.title);
+    if (message) add('title', message);
   }
 
   if (data.propertyTypeId !== undefined) {
@@ -72,26 +65,15 @@ function validateUpdate(data, ctx) {
   }
 
   // Descripción: null o texto vacío la dejan en blanco.
-  if (data.description !== undefined && data.description !== null) {
-    if (typeof data.description !== 'string') {
-      add('description', 'La descripción debe ser texto.');
-    } else if (data.description.trim().length > LIMITS.descriptionMax) {
-      add('description', `La descripción no puede superar los ${LIMITS.descriptionMax} caracteres.`);
-    }
+  if (data.description !== undefined) {
+    const message = descriptionError(data.description);
+    if (message) add('description', message);
   }
 
   // Precio: null o texto vacío lo quitan (la propiedad queda sin precio publicado).
-  if (data.publicationPrice !== undefined && !isAbsent(data.publicationPrice)) {
-    const n = toNumber(data.publicationPrice);
-    if (!Number.isFinite(n)) {
-      add('publicationPrice', 'El precio debe ser un número.');
-    } else if (n < 0) {
-      add('publicationPrice', 'El precio no puede ser negativo.');
-    } else if (n > LIMITS.priceMax) {
-      add('publicationPrice', `El precio no puede superar ${LIMITS.priceMax.toLocaleString('en-US')}.`);
-    } else if (hasMoreThanTwoDecimals(n)) {
-      add('publicationPrice', 'El precio admite como máximo dos decimales.');
-    }
+  if (data.publicationPrice !== undefined) {
+    const message = priceError(data.publicationPrice);
+    if (message) add('publicationPrice', message);
   }
 }
 
