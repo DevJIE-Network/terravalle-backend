@@ -911,7 +911,13 @@ async function countPropertiesByOwnerId(ownerId, status = null) {
  */
 async function findPropertiesByOwnerId(ownerId, { status = null, limit = 20, offset = 0 } = {}) {
   const { rows } = await query(
-    `SELECT ${PUBLIC_COLUMNS}
+    `SELECT ${PUBLIC_COLUMNS},
+            -- Foto principal (o la primera) para la tarjeta del panel del vendedor.
+            (SELECT ph.image_url
+               FROM property_photos ph
+              WHERE ph.property_id = properties.id
+              ORDER BY ph.is_primary DESC, ph.sort_order ASC, ph.id ASC
+              LIMIT 1) AS primary_photo_url
      FROM properties
      WHERE owner_id = $1
        AND deleted_at IS NULL
@@ -921,7 +927,7 @@ async function findPropertiesByOwnerId(ownerId, { status = null, limit = 20, off
     [ownerId, status, limit, offset],
   );
 
-  return rows.map(toProperty);
+  return rows.map((row) => ({ ...toProperty(row), primaryPhotoUrl: row.primary_photo_url ?? null }));
 }
 
 // HU-010: relaciones 1:1 (UNIQUE property_id en características y ubicación).
