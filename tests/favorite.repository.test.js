@@ -229,3 +229,39 @@ test('favorite.repository removeFavorite propertyId inválido', async (t) => {
     assert.strictEqual(error.status, 400);
   }
 });
+test('favorite.repository getFavoritesByUser incluye foto principal y ubicación', async (t) => {
+  const { repository, sqlAt } = loadWithMockedDatabase(t, REPO, {
+    rows: [
+      {
+        id: 1,
+        property_id: '2',
+        created_at: new Date(),
+        title: 'Casa',
+        publication_price: 100,
+        status: 'active',
+        deleted_at: null,
+        property_type_id: 2,
+        property_type_name: 'Casa',
+        municipality: 'Puerto Vallarta',
+        state: 'Jalisco',
+        country: 'México',
+        primary_photo_id: 9,
+        primary_photo_url: '/uploads/properties/foto.jpg',
+      },
+      { id: 3, property_id: '4', created_at: new Date(), title: 'Sin foto', publication_price: 1 },
+    ],
+  });
+
+  const [withPhoto, withoutPhoto] = await repository.getFavoritesByUser('1');
+  assert.match(sqlAt(0), /LEFT JOIN property_locations pl/);
+  assert.match(sqlAt(0), /ORDER BY ph\.is_primary DESC/);
+  assert.deepEqual(withPhoto.location, {
+    municipality: 'Puerto Vallarta',
+    state: 'Jalisco',
+    country: 'México',
+  });
+  assert.deepEqual(withPhoto.primaryPhoto, { id: '9', imageUrl: '/uploads/properties/foto.jpg' });
+  assert.equal(withPhoto.propertyType.id, 2);
+  assert.equal(withoutPhoto.location, null);
+  assert.equal(withoutPhoto.primaryPhoto, null);
+});
