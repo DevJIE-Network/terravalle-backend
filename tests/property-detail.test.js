@@ -1,3 +1,4 @@
+process.env.JWT_SECRET = 'terravalle-preview-test-secret-2026-32chars';
 const assert = require('node:assert/strict');
 const { after, before, test } = require('node:test');
 const database = require('../src/config/database');

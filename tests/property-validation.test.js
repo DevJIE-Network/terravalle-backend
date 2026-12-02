@@ -1,3 +1,4 @@
+process.env.JWT_SECRET = 'terravalle-validation-test-secret-2026-32ch';
 const assert = require('node:assert/strict');
 const { after, before, test } = require('node:test');
 const jwt = require('jsonwebtoken');
