@@ -12,6 +12,7 @@ const {
 
 const {
   getPublicProperty,
+  getOwnPropertyPreview,
 } = require('../controllers/property-detail.controller');
 
 const {
@@ -92,6 +93,16 @@ router.get(
   '/mine/:id',
   requireAuth,
   getMyProperty,
+);
+
+/**
+ * Vista previa de una propiedad propia, tal como la verían los compradores
+ * (también para borradores, inactivas o retiradas).
+ */
+router.get(
+  '/mine/:id/preview',
+  requireAuth,
+  getOwnPropertyPreview,
 );
 
 /**
@@ -276,4 +287,4 @@ router.get(
   listEstimations,
 );
 
-module.exports = router;
+module.exports = router;

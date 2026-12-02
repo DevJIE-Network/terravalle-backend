@@ -6,7 +6,12 @@ const {
   NOT_FOUND_MESSAGE,
   UNAVAILABLE_MESSAGE,
   NOTES,
+  PREVIEW_NOT_FOUND_MESSAGE,
+  PREVIEW_FORBIDDEN_MESSAGE,
 } = require('../src/controllers/property-detail.controller');
+const jwt = require('jsonwebtoken');
+const propertyRepository = require('../src/repositories/property.repository');
+const userRepository = require('../src/repositories/user.repository');
 const { app } = require('../src/server');
 
 // Fila base tal como la devuelve PostgreSQL (NUMERIC y BIGINT llegan como texto).
@@ -400,4 +405,59 @@ test('HU-012 repository carga las relaciones con filtros de visibilidad', async 
   assert.match(estimation, /ORDER BY created_at DESC, id DESC LIMIT 1/);
   assert.equal(estimation.includes('explanation'), false);
   assert.equal(estimation.includes('model_'), false);
+});
+
+// ---------------------------------------------------------------- Vista previa del vendedor
+
+function previewRequest(id, userId = '99') {
+  const token = jwt.sign({ sub: userId, email: 'v@test.dev' }, process.env.JWT_SECRET, {
+    expiresIn: '1h',
+  });
+  return fetch(`${baseUrl}/api/properties/mine/${id}/preview`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+function mockOwner(t, property = { id: '7', ownerId: '99', status: 'draft' }) {
+  t.mock.method(userRepository, 'findById', async (id) => ({ id: String(id), isActive: true }));
+  return t.mock.method(propertyRepository, 'findPropertyById', async () => property);
+}
+
+test('vista previa: el dueño ve la ficha completa aunque sea borrador, con su estado', async (t) => {
+  mockOwner(t);
+  mockDatabase(t, { base: [{ ...ROW, status: 'draft' }] });
+
+  const response = await previewRequest('7');
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(body.property.status, 'draft');
+  assert.equal(body.property.title, 'Casa en Tula');
+  assert.equal(body.property.photos.length, 2);
+  assert.deepEqual(body.notes, NOTES);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+});
+
+test('vista previa: requiere sesión', async () => {
+  const response = await fetch(`${baseUrl}/api/properties/mine/7/preview`);
+  assert.equal(response.status, 401);
+});
+
+test('vista previa: otro usuario recibe 403', async (t) => {
+  mockOwner(t);
+  mockDatabase(t);
+
+  const response = await previewRequest('7', '5');
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), { message: PREVIEW_FORBIDDEN_MESSAGE });
+});
+
+test('vista previa: propiedad inexistente o id inválido responden 404', async (t) => {
+  mockOwner(t, null);
+  mockDatabase(t);
+
+  assert.equal((await previewRequest('7')).status, 404);
+  const invalid = await previewRequest('abc');
+  assert.equal(invalid.status, 404);
+  assert.deepEqual(await invalid.json(), { message: PREVIEW_NOT_FOUND_MESSAGE });
 });
