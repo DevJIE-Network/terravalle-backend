@@ -1,4 +1,11 @@
 const { z } = require('zod');
+const {
+  addressText,
+  freeName,
+  houseNumber,
+  placeName,
+  postalCode,
+} = require('./text-rules');
 
 function emptyToUndefined(value) {
   if (
@@ -11,15 +18,9 @@ function emptyToUndefined(value) {
   return value;
 }
 
-function optionalText(maxLength) {
-  return z.preprocess(
-    emptyToUndefined,
-    z
-      .string()
-      .trim()
-      .max(maxLength)
-      .optional(),
-  );
+// Campo de texto opcional con su regla: vacío equivale a no enviarlo.
+function optionalRule(schema) {
+  return z.preprocess(emptyToUndefined, schema.optional());
 }
 
 function optionalNumber(schema) {
@@ -77,42 +78,36 @@ function validateCoordinatePair(data, ctx, message) {
 
 const saveLocationSchema = z
   .object({
-    street: optionalText(150),
+    street: optionalRule(addressText('La calle', 150)),
 
-    exteriorNumber:
-      optionalText(20),
+    exteriorNumber: optionalRule(
+      houseNumber('El número exterior', { requireDigit: true }),
+    ),
 
-    interiorNumber:
-      optionalText(20),
+    interiorNumber: optionalRule(
+      houseNumber('El número interior', { requireDigit: false }),
+    ),
 
-    neighborhood:
-      optionalText(120),
+    neighborhood: optionalRule(addressText('La colonia', 120)),
 
-    municipality:
-      optionalText(120),
+    municipality: optionalRule(placeName('El municipio', 120)),
 
-    state:
-      optionalText(120),
+    state: optionalRule(placeName('El estado', 120)),
 
-    postalCode:
-      optionalText(10),
+    postalCode: optionalRule(postalCode()),
 
     country: z.preprocess(
       emptyToUndefined,
-      z
-        .string()
-        .trim()
-        .min(2)
-        .max(80)
-        .default('México'),
+      placeName('El país', 80).default('México'),
     ),
 
     latitude: latitudeSchema,
 
     longitude: longitudeSchema,
 
-    formattedAddress:
-      optionalText(500),
+    formattedAddress: optionalRule(
+      freeName('La dirección completa', { min: 1, max: 500 }),
+    ),
   })
   .strict()
   .superRefine((data, ctx) => {
@@ -165,17 +160,7 @@ const createNearbyPlaceSchema = z
         'La categoría debe ser válida.',
       ),
 
-    name: z
-      .string()
-      .trim()
-      .min(
-        2,
-        'El nombre es obligatorio.',
-      )
-      .max(
-        150,
-        'El nombre no puede superar los 150 caracteres.',
-      ),
+    name: freeName('El nombre', { max: 150 }),
 
     approximateDistanceM:
       optionalNumber(
