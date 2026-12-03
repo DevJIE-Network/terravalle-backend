@@ -24,6 +24,8 @@ const serviceRepository = require(
   '../repositories/service.repository',
 );
 
+const userRepository = require('../repositories/user.repository');
+
 const {
   STATUS_TRANSITIONS,
   updatePropertySchema,
@@ -114,16 +116,29 @@ async function createProperty(
       });
     }
 
+    const fields = {
+      ownerId: req.auth.userId,
+      propertyTypeId,
+      title,
+      description,
+      publicationPrice,
+    };
+
+    // Un reintento del mismo alta (doble toque, o la conexión se cortó mientras el
+    // servidor arrancaba) devuelve el borrador ya creado en lugar de duplicarlo.
+    const existing =
+      await propertyRepository.findRecentDuplicateDraft(fields);
+    if (existing) {
+      return res.status(200).json({
+        message:
+          'Esta propiedad ya estaba registrada; continuamos con ella.',
+        property: existing,
+        duplicate: true,
+      });
+    }
+
     const property =
-      await propertyRepository
-        .createProperty({
-          ownerId:
-            req.auth.userId,
-          propertyTypeId,
-          title,
-          description,
-          publicationPrice,
-        });
+      await propertyRepository.createProperty(fields);
 
     return res.status(201).json({
       message:
@@ -1302,6 +1317,17 @@ async function withdrawProperty(
   }
 }
 
+/** Teléfono o correo de contacto del perfil del vendedor, si los capturó y su cuenta está activa. */
+async function findOwnerProfileContact(ownerId) {
+  const owner = await userRepository.findById(ownerId);
+  if (!owner || owner.isActive === false) return null;
+  const phone = typeof owner.phone === 'string' ? owner.phone.trim() : '';
+  if (phone) return { type: 'phone', value: phone };
+  const email = typeof owner.contactEmail === 'string' ? owner.contactEmail.trim() : '';
+  if (email) return { type: 'email', value: email };
+  return null;
+}
+
 /**
  * HU-013 · Obtiene el medio de contacto autorizado por el vendedor
  * para una propiedad activa.
@@ -1346,24 +1372,28 @@ async function getContact(req, res, next) {
     const contactChannels =
       await propertyRepository.findContactChannelsByPropertyId(id);
 
-    if (
-      !contactChannels ||
-      contactChannels.length === 0
-    ) {
+    if (contactChannels && contactChannels.length > 0) {
+      // Retornar el primer canal autorizado (mínimo necesario)
+      const contact = contactChannels[0];
+      return res.status(200).json({
+        contact: {
+          type: contact.channelType,
+          value: contact.contactValue,
+        },
+      });
+    }
+
+    // Sin canal propio de la propiedad se usan los datos de contacto que el vendedor
+    // capturó en su perfil (teléfono y luego correo de contacto). El correo con el que
+    // inicia sesión nunca se expone.
+    const profileContact = await findOwnerProfileContact(property.ownerId);
+    if (!profileContact) {
       return res.status(404).json({
         message: CONTACT_NOT_AVAILABLE_MESSAGE,
       });
     }
 
-    // Retornar el primer canal autorizado (mínimo necesario)
-    const contact = contactChannels[0];
-
-    return res.status(200).json({
-      contact: {
-        type: contact.channelType,
-        value: contact.contactValue,
-      },
-    });
+    return res.status(200).json({ contact: profileContact });
   } catch (error) {
     return next(error);
   }

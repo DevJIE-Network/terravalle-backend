@@ -129,6 +129,25 @@ test('property.repository createProperty inserta y normaliza opcionales vacíos'
   assert.deepEqual(paramsAt(1), ['42', 1, 'Terreno', null, null]);
 });
 
+test('property.repository findRecentDuplicateDraft busca un borrador idéntico reciente del mismo dueño', async (t) => {
+  const { repository, sqlAt, paramsAt } = loadWithMockedDatabase(t, REPO, { rows: [PROPERTY_ROW] }, { rows: [] });
+
+  const found = await repository.findRecentDuplicateDraft({
+    ownerId: '42',
+    propertyTypeId: 2,
+    title: 'Casa en Tula',
+    description: '',
+  });
+  assert.deepEqual(found, PROPERTY);
+  assert.match(sqlAt(0), /owner_id = \$1/);
+  assert.match(sqlAt(0), /status = 'draft'/);
+  assert.match(sqlAt(0), /deleted_at IS NULL/);
+  assert.match(sqlAt(0), /created_at > NOW\(\) - \(\$6 \* INTERVAL '1 minute'\)/);
+  assert.deepEqual(paramsAt(0), ['42', 2, 'Casa en Tula', null, null, 10]);
+
+  assert.equal(await repository.findRecentDuplicateDraft({ ownerId: '42', propertyTypeId: 2, title: 'Otra' }), null);
+});
+
 test('property.repository createPhoto guarda la foto y devuelve su metadato', async (t) => {
   const { repository, sqlAt, paramsAt } = loadWithMockedDatabase(t, REPO, {
     rows: [{
