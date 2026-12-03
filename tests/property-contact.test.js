@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const propertyRepository = require('../src/repositories/property.repository');
+const userRepository = require('../src/repositories/user.repository');
 const { getContact } = require('../src/controllers/property.controller');
 
 // Make isValidId available in the scope where getContact runs
@@ -61,6 +62,15 @@ const MULTIPLE_CHANNELS = [
   { id: '1', channel_type: 'email', contact_value: 'vendedor@terravalle.com', is_enabled: true },
   { id: '2', channel_type: 'whatsapp', contact_value: '5551112223', is_enabled: true },
 ];
+
+const SELLER_WITHOUT_CONTACT = {
+  id: '42',
+  name: 'Vendedor',
+  email: 'acceso@correo.com',
+  phone: null,
+  contactEmail: null,
+  isActive: true,
+};
 
 function mockRes() {
   const res = { statusCode: 200, body: undefined };
@@ -261,6 +271,7 @@ test('HU-013 propiedad sin canal habilitado → 404', async (t) => {
   });
 
   t.mock.method(propertyRepository, 'findContactChannelsByPropertyId', async () => []);
+  t.mock.method(userRepository, 'findById', async () => SELLER_WITHOUT_CONTACT);
 
   await getContact(mockReq({ params: { id: '7' } }), res, () => {});
 
@@ -278,6 +289,7 @@ test('HU-013 canales is_enabled = false no se devuelven', async (t) => {
 
   // El repository filtra is_enabled = TRUE, por lo que canales deshabilitados no aparecen
   t.mock.method(propertyRepository, 'findContactChannelsByPropertyId', async () => []);
+  t.mock.method(userRepository, 'findById', async () => SELLER_WITHOUT_CONTACT);
 
   await getContact(mockReq({ params: { id: '7' } }), res, () => {});
 
@@ -388,4 +400,39 @@ test('HU-013 confirmar que los exports HU-008 siguen disponibles', () => {
   // Verificar también que el repositorio expone findContactChannelsByPropertyId
   const repo = require('../src/repositories/property.repository');
   assert.ok(repo.findContactChannelsByPropertyId, 'findContactChannelsByPropertyId debería exportarse');
+});
+// ------------------------------------------------------------------ Contacto desde el perfil
+
+async function contactWithProfile(t, owner) {
+  const res = mockRes();
+  t.mock.method(propertyRepository, 'findPropertyById', async () => ({ ...PROPERTY_ACTIVE }));
+  t.mock.method(propertyRepository, 'findContactChannelsByPropertyId', async () => null);
+  t.mock.method(userRepository, 'findById', async () => owner);
+  await getContact(mockReq({ params: { id: '7' } }), res, () => {});
+  return res;
+}
+
+test('sin canal de la propiedad usa el teléfono del perfil del vendedor', async (t) => {
+  const res = await contactWithProfile(t, { ...SELLER_WITHOUT_CONTACT, phone: ' 7731234567 ' });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body, { contact: { type: 'phone', value: '7731234567' } });
+});
+
+test('sin teléfono usa el correo de contacto del perfil', async (t) => {
+  const res = await contactWithProfile(t, {
+    ...SELLER_WITHOUT_CONTACT,
+    contactEmail: 'ventas@correo.com',
+  });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body, { contact: { type: 'email', value: 'ventas@correo.com' } });
+});
+
+test('nunca expone el correo de acceso ni datos de una cuenta desactivada', async (t) => {
+  let res = await contactWithProfile(t, SELLER_WITHOUT_CONTACT);
+  assert.equal(res.statusCode, 404);
+  assert.ok(!JSON.stringify(res.body).includes('acceso@correo.com'));
+
+  t.mock.restoreAll();
+  res = await contactWithProfile(t, { ...SELLER_WITHOUT_CONTACT, phone: '7731234567', isActive: false });
+  assert.equal(res.statusCode, 404);
 });
