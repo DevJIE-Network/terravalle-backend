@@ -221,6 +221,47 @@ async function createProperty({
   return toProperty(rows[0]);
 }
 
+/** Minutos en los que un alta idéntica se considera un reintento y no una propiedad nueva. */
+const DUPLICATE_WINDOW_MINUTES = 10;
+
+/**
+ * Busca un borrador idéntico (mismo dueño, tipo, título, descripción y precio) creado hace
+ * menos de DUPLICATE_WINDOW_MINUTES. Sirve para que un reintento (p. ej. tras un tiempo de
+ * espera agotado mientras el servidor arrancaba) no registre la misma propiedad dos veces.
+ */
+async function findRecentDuplicateDraft({
+  ownerId,
+  propertyTypeId,
+  title,
+  description,
+  publicationPrice,
+}) {
+  const { rows } = await query(
+    `SELECT ${PUBLIC_COLUMNS}
+     FROM properties
+     WHERE owner_id = $1
+       AND property_type_id = $2
+       AND title = $3
+       AND description IS NOT DISTINCT FROM $4
+       AND publication_price IS NOT DISTINCT FROM $5
+       AND status = 'draft'
+       AND deleted_at IS NULL
+       AND created_at > NOW() - ($6 * INTERVAL '1 minute')
+     ORDER BY id DESC
+     LIMIT 1`,
+    [
+      ownerId,
+      propertyTypeId,
+      title,
+      description || null,
+      publicationPrice ?? null,
+      DUPLICATE_WINDOW_MINUTES,
+    ],
+  );
+
+  return rows.length > 0 ? toProperty(rows[0]) : null;
+}
+
 /**
  * HU-020
  * Guarda una fotografía asociada
@@ -1199,6 +1240,7 @@ async function changePropertyStatus({
 
 module.exports = {
   isValidId,
+  findRecentDuplicateDraft,
 
   findPropertyById,
   findPropertyTypeById,
