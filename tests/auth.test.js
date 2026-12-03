@@ -51,7 +51,7 @@ test('HU-001 sigue exponiendo el endpoint de registro', async (t) => {
   const response = await jsonRequest('/api/auth/register', {
     name: 'Usuario TerraValle',
     email: 'usuario@example.com',
-    password: 'clave-segura',
+    password: 'clave-segura-2026',
   });
 
   assert.equal(response.status, 201);
