@@ -151,3 +151,34 @@ test('fotos: una imagen de más de 5 MB responde 400 (antes era 500)', async (t)
   assert.equal(response.status, 400);
   assert.equal(body.message, 'Una de las fotos pesa más de 5 MB. Reduce su tamaño e inténtalo de nuevo.');
 });
+
+// ---------------------------------------------------------------- Alta: sin duplicados
+
+async function postProperty(t, { duplicate }) {
+  t.mock.method(propertyRepository, 'findPropertyTypeById', async () => ({ id: 2, isActive: true }));
+  const created = t.mock.method(propertyRepository, 'createProperty', async () => ({ id: '90', title: 'Casa en Tula' }));
+  t.mock.method(propertyRepository, 'findRecentDuplicateDraft', async () =>
+    duplicate ? { id: '77', title: 'Casa en Tula', status: 'draft' } : null,
+  );
+  const response = await fetch(`${baseUrl}/api/properties`, {
+    method: 'POST',
+    headers: { ...auth(t), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Casa en Tula', propertyTypeId: 2 }),
+  });
+  return { response, body: await response.json(), created };
+}
+
+test('alta: la primera vez crea la propiedad (201)', async (t) => {
+  const { response, body, created } = await postProperty(t, { duplicate: false });
+  assert.equal(response.status, 201);
+  assert.equal(body.property.id, '90');
+  assert.equal(created.mock.callCount(), 1);
+});
+
+test('alta: un reintento idéntico devuelve el borrador ya creado y no duplica (200)', async (t) => {
+  const { response, body, created } = await postProperty(t, { duplicate: true });
+  assert.equal(response.status, 200);
+  assert.equal(body.property.id, '77');
+  assert.equal(body.duplicate, true);
+  assert.equal(created.mock.callCount(), 0);
+});

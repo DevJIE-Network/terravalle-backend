@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { personName } = require('./text-rules');
 
 // Un campo opcional enviado vacío ('') se guarda como null para poder borrarlo.
 const emptyToNull = (value) => (typeof value === 'string' && value.trim() === '' ? null : value);
@@ -31,11 +32,7 @@ const contactEmailSchema = z.preprocess(
 
 const updateProfileSchema = z
   .strictObject({
-    name: z.string()
-      .trim()
-      .min(2, 'El nombre debe tener al menos 2 caracteres.')
-      .max(100, 'El nombre no puede superar los 100 caracteres.')
-      .optional(),
+    name: personName().optional(),
     email: z.string()
       .trim()
       .toLowerCase()
