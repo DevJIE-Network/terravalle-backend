@@ -1,20 +1,13 @@
 const { z } = require('zod');
+const { passwordWithLetterAndNumber, personName } = require('./text-rules');
 
 const registerSchema = z.strictObject({
-  name: z.string()
-    .trim()
-    .min(2, 'El nombre debe tener al menos 2 caracteres.')
-    .max(100, 'El nombre no puede superar los 100 caracteres.'),
+  name: personName(),
   email: z.string()
     .trim()
     .toLowerCase()
     .pipe(z.email({ error: 'El correo electrónico no es válido.' })),
-  password: z.string()
-    .min(8, 'La contraseña debe tener al menos 8 caracteres.')
-    .refine(
-      (password) => Buffer.byteLength(password, 'utf8') <= 72,
-      'La contraseña no puede superar los 72 bytes en UTF-8.'
-    ),
+  password: passwordWithLetterAndNumber(),
 });
 
 const loginSchema = z.strictObject({
